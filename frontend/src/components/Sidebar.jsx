@@ -4,7 +4,7 @@ export default function Sidebar({
   theme, setTheme, section, setSection,
   chats, activeChatId, setActiveChatId,
   isChatListOpen, setIsChatListOpen,
-  deleteChat, renameChat, exportPDF, t
+  deleteChat, renameChat, exportPDF, tasks = [], t
 }) {
   const [editingId, setEditingId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
@@ -24,7 +24,13 @@ export default function Sidebar({
 
   return (
     <aside className="sidebar fidget-panel">
-      <h1 className="logo fidget-logo">ASHx</h1>
+      <div className="hud-brand-header">
+        <h1 className="logo fidget-logo">TaskPilot</h1>
+        <div className="hud-status-pill">
+          <span className="hud-status-dot" />
+          <span>NEURAL CORE // ONLINE</span>
+        </div>
+      </div>
 
       <nav>
         <div className="nav-group">
@@ -68,13 +74,13 @@ export default function Sidebar({
                   )}
 
                   <div className="history-actions">
-                    <button title="Rename" onClick={(e) => startEditing(e, c)}>
+                    <button title={t("sidebar_rename")} onClick={(e) => startEditing(e, c)}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
-                    <button title="Export PDF" onClick={(e) => exportPDF(e, c)}>
+                    <button title={t("sidebar_export_pdf")} onClick={(e) => exportPDF(e, c)}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     </button>
-                    <button title="Delete" onClick={(e) => deleteChat(e, c.id)} className="delete-btn">
+                    <button title={t("sidebar_delete")} onClick={(e) => deleteChat(e, c.id)} className="delete-btn">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                     </button>
                   </div>
@@ -95,9 +101,16 @@ export default function Sidebar({
             </div>
           </button>
           <div className="task-preview-tooltip">
-            <div className="tooltip-title">Recent Tasks:</div>
-            <p>• Try out the new dark mode</p>
-            <p className="strikethrough">• Ask the AI a complex question</p>
+            <div className="tooltip-title">{t("sidebar_tasks")}:</div>
+            {tasks.length === 0 ? (
+              <p>No tasks yet</p>
+            ) : (
+              tasks.slice(0, 3).map((tk, idx) => (
+                <p key={tk.id || idx} className={tk.done ? "strikethrough" : ""}>
+                  • {tk.text}
+                </p>
+              ))
+            )}
           </div>
         </div>
 

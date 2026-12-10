@@ -6,6 +6,8 @@ export default defineConfig({
 
   // Dev server (local only)
   server: {
+    host: true,
+    allowedHosts: true,
     proxy: {
       "/ask": {
         target: "http://localhost:8000",
@@ -18,6 +20,6 @@ export default defineConfig({
   preview: {
     host: true,
     port: process.env.PORT || 4173,
-    allowedHosts: ["ashx-ai-low1.onrender.com", ".onrender.com"], // ✅ IMPORTANT for Render
+    allowedHosts: true, // ✅ Allow Render and any host
   },
 });

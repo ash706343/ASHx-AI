@@ -1,0 +1,3 @@
+# Local credentials and environment-specific configuration
+backend/.env
+backend/.env.local

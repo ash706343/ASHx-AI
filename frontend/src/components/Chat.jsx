@@ -56,7 +56,7 @@ const TerminalCodeBlock = ({ inline, className, children, ...props }) => {
   );
 };
 
-export default function Chat({ chat, addMessage, createNewChat, t }) {
+export default function Chat({ chat, addMessage, createNewChat, addReminderFromChat, t }) {
   const endRef = useRef(null);
   const [input, setInput] = useState("");
   // Background Toggle
@@ -99,13 +99,68 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat?.messages, isTyping]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || !chat) return;
+  // Speech Synthesis (Read Aloud)
+  const [speakingIndex, setSpeakingIndex] = useState(null);
 
-    const currentInput = input;
+  const speakMessage = (textToRead, index) => {
+    if (!('speechSynthesis' in window)) {
+      alert("Your browser does not support text-to-speech audio.");
+      return;
+    }
+
+    // Toggle off if clicking the currently playing message
+    if (speakingIndex === index && window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      setSpeakingIndex(null);
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    // Strip markdown characters for natural speech
+    const cleanText = textToRead
+      .replace(/```[\s\S]*?```/g, "Code block omitted.")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/[*_#~>]/g, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .trim();
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+
+    utterance.onend = () => setSpeakingIndex(null);
+    utterance.onerror = () => setSpeakingIndex(null);
+
+    setSpeakingIndex(index);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const PROMPT_CHIPS = [
+    t ? t("chat_chip_recursion") : "Explain recursion simply",
+    t ? t("chat_chip_debug") : "Debug this JavaScript snippet",
+    t ? t("chat_chip_summarize") : "Summarize this article in 3 bullets"
+  ];
+
+  const handleChipClick = (chipText) => {
+    setInput(chipText);
+    sendMessage(chipText);
+  };
+
+  const sendMessage = async (overrideText) => {
+    const textToSend = typeof overrideText === "string" ? overrideText : input;
+    if (!textToSend.trim() || !chat) return;
+
+    const currentInput = textToSend;
     addMessage(chat.id, { role: "user", text: currentInput });
     setInput("");
     setIsTyping(true);
+
+    // Stop ongoing speech when a new prompt is asked
+    if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+      setSpeakingIndex(null);
+    }
 
     // OFFLINE CAPABILITIES
     if (!navigator.onLine) {
@@ -119,7 +174,7 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
         } else if (lowerInput.match(/\b(hi|hello|hey)\b/)) {
           responseText = `Hello! As a reminder, I am currently offline and my AI features are disabled. I can only provide emergency numbers right now. Please reconnect to the internet!`;
         } else if (lowerInput.includes("who are you")) {
-          responseText = `I am ASHx, but right now I am disconnected. Reconnect to the internet for my full capabilities!`;
+          responseText = `I am TaskPilot, but right now I am disconnected. Reconnect to the internet for my full capabilities!`;
         }
 
         addMessage(chat.id, { role: "ai", text: responseText });
@@ -146,6 +201,16 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
         addMessage(chat.id, { role: "ai", text: data.reply });
       } else {
         addMessage(chat.id, { role: "ai", text: "Something went wrong on the server." });
+      }
+
+      // Automatically register scheduled reminders into the task & alarm system
+      if (data.reminder && addReminderFromChat) {
+        addReminderFromChat(data.reminder);
+      }
+
+      // If user attempted to open an app that is not installed on Windows
+      if (data.app_error || (data.status === "error" && data.message)) {
+        alert(`❌ No Application Found\n\n${data.message || data.reply || "There is no such application installed on this computer."}`);
       }
     } catch (err) {
       console.error("Fetch error:", err);
@@ -195,7 +260,7 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
             </div>
           ) : (
             chat.messages.map((m, i) => (
-              <div key={i} className={`bubble ${m.role}`}>
+              <div key={i} className={`bubble ${m.role}`} style={{ position: "relative" }}>
                 <ReactMarkdown
                   components={{
                     code: TerminalCodeBlock
@@ -203,6 +268,34 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
                 >
                   {m.text}
                 </ReactMarkdown>
+
+                {m.role === "ai" && (
+                  <div className="bubble-actions">
+                    <button
+                      className={`read-aloud-btn ${speakingIndex === i ? 'speaking' : ''}`}
+                      onClick={() => speakMessage(m.text, i)}
+                      title={speakingIndex === i ? (t ? t("chat_stop_read") : "Stop Reading") : (t ? t("chat_read_aloud") : "Read Aloud")}
+                    >
+                      {speakingIndex === i ? (
+                        <>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                            <rect x="6" y="4" width="4" height="16"></rect>
+                            <rect x="14" y="4" width="4" height="16"></rect>
+                          </svg>
+                          <span>{t ? t("chat_stop_read") : "Stop"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                          </svg>
+                          <span>{t ? t("chat_read_aloud") : "Read Aloud"}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -215,9 +308,23 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
           <div ref={endRef} />
         </div>
 
+        {/* PROMPT STARTER CHIPS */}
+        <div className="prompt-chips-container">
+          {PROMPT_CHIPS.map((chip, idx) => (
+            <button
+              key={idx}
+              className="prompt-chip-btn"
+              onClick={() => handleChipClick(chip)}
+              title={`Ask: "${chip}"`}
+            >
+              <span>{chip}</span>
+            </button>
+          ))}
+        </div>
+
         {/* INPUT */}
         <div className="chat-input-bar">
-          <button className={`mic-btn ${isListening ? 'listening' : ''}`} onClick={toggleListen} title="Voice Dictation" style={{ flexShrink: 0 }}>
+          <button className={`mic-btn ${isListening ? 'listening' : ''}`} onClick={toggleListen} title={t ? t("chat_voice_input") : "Voice Dictation"} style={{ flexShrink: 0 }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
           </button>
           <input
@@ -227,7 +334,7 @@ export default function Chat({ chat, addMessage, createNewChat, t }) {
             onKeyDown={(e) => e.key === "Enter" && sendMessage()}
             className="fidget-input"
           />
-          <button onClick={sendMessage} title={t("chat_send")} className="fidget-scale send-btn">
+          <button onClick={() => sendMessage()} title={t("chat_send")} className="fidget-scale send-btn">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
           </button>
         </div>

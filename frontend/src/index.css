@@ -1,18 +1,21 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@400;500;600&family=Orbitron:wght@500;700;900&display=swap');
 
 :root {
-  /* Default Dark Theme Variables */
-  --bg-color: #0d1117;
-  --bg-gradient: radial-gradient(circle at top left, #1f2937, #0d1117);
-  --text-main: #f8fafc;
+  /* Default Futuristic Dark HUD Variables */
+  --bg-color: #050811;
+  --bg-gradient: radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.08), transparent 40%),
+                 radial-gradient(circle at 85% 85%, rgba(99, 102, 241, 0.12), transparent 45%),
+                 linear-gradient(145deg, #070b16 0%, #03050a 100%);
+  --text-main: #f1f5f9;
   --text-muted: #94a3b8;
-  --glass-bg: rgba(30, 41, 59, 0.4);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-  --accent-color: #3b82f6;
-  --accent-hover: #2563eb;
-  --ai-msg-bg: rgba(51, 65, 85, 0.6);
-  --user-msg-bg: #3b82f6;
+  --glass-bg: rgba(13, 19, 34, 0.62);
+  --glass-border: rgba(56, 189, 248, 0.16);
+  --glass-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --accent-color: #06b6d4;
+  --accent-hover: #0891b2;
+  --hud-glow: rgba(6, 182, 212, 0.42);
+  --ai-msg-bg: rgba(17, 25, 45, 0.72);
+  --user-msg-bg: linear-gradient(135deg, #06b6d4 0%, #4f46e5 100%);
 }
 
 .light {
@@ -530,6 +533,90 @@ body {
 
 .light .terminal-editor {
   color: #d4d4d4;
+}
+
+/* READ ALOUD BUTTON ON AI BUBBLE */
+.bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.6rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.read-aloud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+  font-family: 'Outfit', sans-serif;
+  transition: all 0.2s ease;
+}
+
+.read-aloud-btn:hover {
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.read-aloud-btn.speaking {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.4);
+  animation: pulseSpeaking 1.5s infinite;
+}
+
+@keyframes pulseSpeaking {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* PROMPT STARTER CHIPS */
+.prompt-chips-container {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.6rem 2rem 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.prompt-chips-container::-webkit-scrollbar {
+  display: none;
+}
+
+.prompt-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--ai-msg-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-family: 'Outfit', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.prompt-chip-btn:hover {
+  background: var(--glass-border);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
+}
+
+.chip-sparkle {
+  font-size: 0.85rem;
 }
 
 /* INPUT COMPONENT */
@@ -1165,6 +1252,101 @@ body {
   border-color: var(--accent-color);
 }
 
+/* WINDOWS SEARCH LIVE SUGGESTIONS DROPDOWN */
+.os-search-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: var(--ai-msg-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  z-index: 100;
+  overflow: hidden;
+  animation: osDropdownFade 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes osDropdownFade {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.os-search-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.os-search-item {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.os-search-item:last-child {
+  border-bottom: none;
+}
+
+.os-search-item:hover {
+  background: var(--glass-border);
+  transform: translateX(4px);
+}
+
+.os-app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--accent-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.os-app-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.os-app-name {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.os-app-type {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.os-app-action {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-color);
+  opacity: 0.8;
+}
+
 .mic-btn {
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--glass-border);
@@ -1302,4 +1484,610 @@ body {
 
 .light .icon-action-btn:hover {
   background: rgba(0, 0, 0, 0.1);
+}
+
+/* ACTIVE ALARM FLOATING BANNER */
+.active-alarm-banner {
+  position: fixed;
+  top: 24px;
+  right: 28px;
+  z-index: 99999;
+  background: rgba(220, 38, 38, 0.95);
+  backdrop-filter: blur(16px);
+  color: #ffffff;
+  padding: 1rem 1.4rem;
+  border-radius: 16px;
+  box-shadow: 0 12px 35px rgba(220, 38, 38, 0.5), 0 0 25px rgba(239, 68, 68, 0.6);
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  animation: alarmBannerPulse 0.9s infinite alternate cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+@keyframes alarmBannerPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 10px 25px rgba(220, 38, 38, 0.4);
+  }
+  100% {
+    transform: scale(1.025);
+    box-shadow: 0 14px 40px rgba(239, 68, 68, 0.8), 0 0 25px rgba(255, 255, 255, 0.4);
+  }
+}
+
+.alarm-banner-pulse {
+  font-size: 2rem;
+  animation: shakeBell 0.5s infinite;
+}
+
+@keyframes shakeBell {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-15deg); }
+  75% { transform: rotate(15deg); }
+}
+
+.alarm-banner-info h4 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.82rem;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-bottom: 0.2rem;
+  color: #fef08a;
+}
+
+.alarm-banner-info p {
+  font-size: 1rem;
+  font-weight: 600;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alarm-banner-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.alarm-btn {
+  border: none;
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.alarm-btn.stop-btn {
+  background: #ffffff;
+  color: #b91c1c;
+}
+
+.alarm-btn.stop-btn:hover {
+  background: #f1f5f9;
+  transform: scale(1.04);
+}
+
+.alarm-btn.snooze-btn {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.alarm-btn.snooze-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* NOTIFICATION & TEST BADGES */
+.alarm-test-pill {
+  background: rgba(99, 102, 241, 0.15);
+  border: 1px solid var(--accent-color);
+  color: var(--accent-color);
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.alarm-test-pill:hover {
+  background: var(--accent-color);
+  color: white;
+  transform: translateY(-1px);
+}
+
+.alarm-test-pill.warning {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: #f59e0b;
+  color: #f59e0b;
+}
+
+.alarm-test-pill.warning:hover {
+  background: #f59e0b;
+  color: black;
+}
+
+.notif-badge.active {
+  font-size: 0.8rem;
+  color: #22c55e;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+/* ========================================================
+   FULL-SCREEN ACTIVE ALARM MODAL POPUP (POPS OUT ON SCREEN)
+   ======================================================== */
+.alarm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  animation: fadeIn 0.25s ease;
+}
+
+.alarm-modal-box {
+  background: #1e1b4b;
+  border: 2px solid #ef4444;
+  border-radius: 28px;
+  padding: 2.2rem 2.5rem;
+  max-width: 480px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 25px 60px rgba(239, 68, 68, 0.45), 0 0 40px rgba(239, 68, 68, 0.3);
+  color: #ffffff;
+  animation: alarmModalPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  position: relative;
+}
+
+@keyframes alarmModalPop {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.alarm-modal-bell {
+  font-size: 4rem;
+  margin-bottom: 0.8rem;
+  display: inline-block;
+  animation: alarmShake 0.6s infinite ease-in-out;
+}
+
+@keyframes alarmShake {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-18deg) scale(1.1); }
+  40% { transform: rotate(18deg) scale(1.1); }
+  60% { transform: rotate(-12deg) scale(1.05); }
+  80% { transform: rotate(12deg) scale(1.05); }
+}
+
+.alarm-modal-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #f87171;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.alarm-modal-time {
+  display: inline-block;
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fef08a;
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  margin-bottom: 1rem;
+}
+
+.alarm-modal-task {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 1.8rem;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.alarm-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.alarm-modal-snooze-btn {
+  background: rgba(99, 102, 241, 0.9);
+  color: #ffffff;
+  border: none;
+  padding: 0.9rem 1.4rem;
+  border-radius: 14px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+}
+
+.alarm-modal-snooze-btn:hover {
+  background: #4f46e5;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.6);
+}
+
+.alarm-modal-stop-btn {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  padding: 0.9rem 1.4rem;
+  border-radius: 14px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 15px rgba(220, 38, 38, 0.4);
+}
+
+.alarm-modal-stop-btn:hover {
+  background: #b91c1c;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.7);
+}
+
+.alarm-modal-hint {
+  margin-top: 1rem;
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+/* ========================================================
+   FUTURISTIC HUD, FLOW & MOTION SYSTEM
+   ======================================================== */
+
+body {
+  position: relative;
+}
+
+/* Subtle animated cyber-grid & ambient aurora drift */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.85), transparent 85%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.85), transparent 85%);
+  pointer-events: none;
+  z-index: 0;
+  animation: hudGridDrift 28s linear infinite;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  width: 55vw;
+  height: 55vw;
+  top: -20vw;
+  right: -15vw;
+  background: radial-gradient(circle, var(--hud-glow, rgba(6, 182, 212, 0.16)) 0%, transparent 65%);
+  filter: blur(70px);
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 0;
+  animation: auroraFloat 14s ease-in-out infinite alternate;
+}
+
+.light::before {
+  background-image:
+    linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
+}
+
+@keyframes hudGridDrift {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(46px, 46px, 0); }
+}
+
+@keyframes auroraFloat {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-6vw, 8vh, 0) scale(1.12); }
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+}
+
+.space-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+/* Holographic Glass Panels */
+.sidebar,
+.main {
+  position: relative;
+  z-index: 2;
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar::before,
+.main::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-color), transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* HUD Brand & Live Status Pill */
+.hud-brand-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 1.75rem;
+}
+
+.hud-brand-header .logo {
+  margin-bottom: 0.5rem;
+  font-size: 2.05rem;
+  letter-spacing: 3px;
+  background: linear-gradient(135deg, #22d3ee 0%, #818cf8 50%, #34d399 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: logoShimmer 6s linear infinite;
+}
+
+@keyframes logoShimmer {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+.hud-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.28);
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 1.4px;
+  color: var(--accent-color);
+  text-transform: uppercase;
+}
+
+.hud-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: hudPulseDot 2s ease-in-out infinite;
+}
+
+@keyframes hudPulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.65; }
+}
+
+/* Smooth Section Stage Transition */
+.section-stage {
+  animation: holoStageIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes holoStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* Sidebar Navigation Magnetic Flow */
+.sidebar nav button {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid transparent;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.sidebar nav button:hover {
+  transform: translateX(6px);
+  border-color: rgba(56, 189, 248, 0.2);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.sidebar nav button.active {
+  background: linear-gradient(135deg, var(--accent-color), #4f46e5);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 20px var(--hud-glow, rgba(6, 182, 212, 0.35));
+}
+
+.history-item {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+}
+
+.history-item:hover {
+  transform: translateX(4px);
+}
+
+/* Chat Bubbles & Flowing Stream */
+.bubble {
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: holoMsgIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+@keyframes holoMsgIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.bubble.user {
+  background: var(--user-msg-bg);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px var(--hud-glow, rgba(6, 182, 212, 0.28));
+}
+
+.bubble.ai {
+  border-left: 3px solid var(--accent-color);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+/* Shimmering Prompt Starter Chips */
+.prompt-chip-btn {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
+}
+
+.prompt-chip-btn::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  transition: left 0.55s ease;
+}
+
+.prompt-chip-btn:hover::after {
+  left: 140%;
+}
+
+.prompt-chip-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px var(--hud-glow, rgba(6, 182, 212, 0.25));
+}
+
+.prompt-chip-btn:active {
+  transform: scale(0.96);
+}
+
+/* Futuristic Chat Input Bar */
+.chat-input-bar input {
+  backdrop-filter: blur(12px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
+}
+
+.chat-input-bar input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--hud-glow, rgba(6, 182, 212, 0.25)), 0 0 22px rgba(6, 182, 212, 0.15);
+}
+
+.chat-input-bar .send-btn {
+  background: linear-gradient(135deg, var(--accent-color), #4f46e5);
+  box-shadow: 0 6px 18px var(--hud-glow, rgba(6, 182, 212, 0.38));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.chat-input-bar .send-btn:hover {
+  transform: scale(1.08) rotate(-6deg);
+  box-shadow: 0 8px 26px var(--hud-glow, rgba(6, 182, 212, 0.55));
+}
+
+/* Tasks & Windows Commander HUD */
+.command-input {
+  position: relative;
+  backdrop-filter: blur(14px);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.command-input:focus-within {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18), 0 10px 28px rgba(0, 0, 0, 0.25);
+}
+
+.task-item {
+  backdrop-filter: blur(10px);
+  animation: holoMsgIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.task-item:hover {
+  transform: translateX(6px);
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent-color), #4f46e5);
+  box-shadow: 0 4px 16px var(--hud-glow, rgba(6, 182, 212, 0.32));
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 24px var(--hud-glow, rgba(6, 182, 212, 0.5));
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.os-search-dropdown {
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after,
+  .hud-brand-header .logo,
+  .hud-status-dot,
+  .section-stage,
+  .bubble,
+  .task-item {
+    animation: none !important;
+    transition: none !important;
+  }
 }

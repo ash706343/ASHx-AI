@@ -1,34 +1,22 @@
 import { useState, useRef, useEffect } from "react";
+import { 
+    alarmEngine, 
+    sendWindowsNotification, 
+    requestWindowsNotificationPermission 
+} from "../utils/alarmManager";
 
 // Web Speech API
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-const playAlarmSound = () => {
-    try {
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const oscillator = audioCtx.createOscillator();
-        const gainNode = audioCtx.createGain();
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 note
-        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-        oscillator.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-        oscillator.start();
-
-        // rhythmic beeps
-        setTimeout(() => oscillator.frequency.setValueAtTime(1108.73, audioCtx.currentTime), 200); // C#6
-        setTimeout(() => oscillator.frequency.setValueAtTime(880, audioCtx.currentTime), 400); // A5
-        setTimeout(() => oscillator.frequency.setValueAtTime(1108.73, audioCtx.currentTime), 600); // C#6
-
-        setTimeout(() => oscillator.stop(), 1000);
-    } catch (e) { console.error("Audio error", e) }
-};
-
-export default function Tasks({ t }) {
-    const [tasks, setTasks] = useState([
-        { text: "Try out the new dark mode", done: false, time: "" },
-        { text: "Ask the AI a complex question", done: true, time: "" }
-    ]);
+export default function Tasks({ 
+    tasks = [], 
+    addTask: parentAddTask, 
+    toggleTask: parentToggleTask, 
+    deleteTask: parentDeleteTask, 
+    editTask: parentEditTask, 
+    triggerTestAlarm,
+    t 
+}) {
     const [text, setText] = useState("");
     const [taskTime, setTaskTime] = useState("");
 
@@ -39,26 +27,54 @@ export default function Tasks({ t }) {
     const [pickerMinute, setPickerMinute] = useState('00');
     const [pickerAmPm, setPickerAmPm] = useState('AM');
 
+    // Windows Notification Permission Status
+    const [notifPermission, setNotifPermission] = useState(
+        typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
+    );
+
     useEffect(() => {
-        if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
-            Notification.requestPermission();
+        if ("Notification" in window) {
+            setNotifPermission(Notification.permission);
         }
     }, []);
 
-    const addTask = (forceText = text) => {
-        if (!forceText.trim()) return;
-        setTasks([{ text: forceText, done: false, time: taskTime }, ...tasks]);
-        setText("");
-        setTaskTime("");
+    const handleEnableNotifications = async () => {
+        const granted = await requestWindowsNotificationPermission();
+        setNotifPermission(granted ? "granted" : "denied");
+        if (granted) {
+            sendWindowsNotification(
+                "🔔 TaskPilot Windows Notifications Enabled",
+                "Reminders and alarms will now appear on your Windows notification panel.",
+                "enabled-welcome"
+            );
+        } else {
+            alert("Notification permission was denied. Please allow notifications in your browser address bar.");
+        }
     };
 
-    const toggleTask = (index) => {
-        // Prevent toggle if currently editing this task
-        if (editingIndex === index) return;
+    const handleTestAlarmAndNotification = async () => {
+        const granted = await requestWindowsNotificationPermission();
+        setNotifPermission(granted ? "granted" : "denied");
 
-        const newTasks = [...tasks];
-        newTasks[index].done = !newTasks[index].done;
-        setTasks(newTasks);
+        if (triggerTestAlarm) {
+            triggerTestAlarm();
+        } else {
+            alarmEngine.startAlarm();
+            sendWindowsNotification(
+                "🔔 TaskPilot Alarm & Notification Test",
+                "Continuous alarm active! Click notification or screen to turn off.",
+                "test-notif"
+            );
+        }
+    };
+
+    const handleAddTask = (forceText = text) => {
+        if (!forceText.trim()) return;
+        if (parentAddTask) {
+            parentAddTask(forceText, taskTime);
+        }
+        setText("");
+        setTaskTime("");
     };
 
     // Edit and Delete Tasks
@@ -74,67 +90,79 @@ export default function Tasks({ t }) {
     const saveEdit = (index, e) => {
         if (e) e.stopPropagation();
         if (!editTaskText.trim()) return;
-        const newTasks = [...tasks];
-        newTasks[index].text = editTaskText;
-        setTasks(newTasks);
+        if (parentEditTask) {
+            parentEditTask(index, editTaskText);
+        }
         setEditingIndex(null);
     };
 
-    const deleteTask = (index, e) => {
+    const handleDeleteTask = (index, e) => {
         e.stopPropagation();
-        const newTasks = tasks.filter((_, i) => i !== index);
-        setTasks(newTasks);
+        if (parentDeleteTask) {
+            parentDeleteTask(index);
+        }
     };
 
-    // Alarms Loop
-    useEffect(() => {
-        const interval = setInterval(() => {
-            const now = new Date();
-            const currentMins = now.getHours() * 60 + now.getMinutes();
+    const handleToggleTask = (index) => {
+        if (editingIndex === index) return;
+        if (parentToggleTask) {
+            parentToggleTask(index);
+        }
+    };
 
-            tasks.forEach((t, i) => {
-                if (!t.done && t.time) {
-                    const [th, tm] = t.time.split(':').map(Number);
-                    const taskMins = th * 60 + tm;
-
-                    // 1 Minute Warning
-                    if (taskMins - currentMins === 1 && !t.warned) {
-                        if (Notification.permission === "granted") {
-                            new Notification(`🕒 Upcoming Task in 1 Min: ${t.text}`);
-                        }
-                        setTasks(prev => {
-                            const updated = [...prev];
-                            updated[i].warned = true;
-                            return updated;
-                        });
-                    }
-
-                    // Actual Alarm
-                    if (taskMins === currentMins && t.alarmPlayed !== true) {
-                        playAlarmSound();
-                        if (Notification.permission === "granted") {
-                            new Notification(`⏰ ALARM: It is time to do - ${t.text}`);
-                        } else {
-                            alert(`⏰ ALARM: It is time to do - ${t.text}`);
-                        }
-
-                        setTasks(prev => {
-                            const updated = [...prev];
-                            updated[i].alarmPlayed = true;
-                            return updated;
-                        });
-                    }
-                }
-            });
-        }, 1000 * 10); // Check every 10 seconds
-
-        return () => clearInterval(interval);
-    }, [tasks]);
-
-    // System Commander Logic
+    // System Commander Logic with Windows Search style live suggestions
     const [commandText, setCommandText] = useState("");
     const [isListening, setIsListening] = useState(false);
+    const [commandStatus, setCommandStatus] = useState("");
+    const [suggestions, setSuggestions] = useState([]);
+    const [showSuggestions, setShowSuggestions] = useState(false);
+    const [isLaunching, setIsLaunching] = useState(false);
     const recognitionRef = useRef(null);
+    const searchTimeoutRef = useRef(null);
+    const commanderContainerRef = useRef(null);
+
+    // Fetch matching apps from Windows
+    const fetchAppSuggestions = async (query) => {
+        try {
+            const res = await fetch(`http://127.0.0.1:8000/apps?q=${encodeURIComponent(query)}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.apps) {
+                setSuggestions(data.apps);
+                setShowSuggestions(data.apps.length > 0);
+            }
+        } catch (err) {
+            console.error("Could not fetch app suggestions", err);
+        }
+    };
+
+    const handleCommandInputChange = (val) => {
+        setCommandText(val);
+        if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+        if (val.trim()) {
+            searchTimeoutRef.current = setTimeout(() => {
+                fetchAppSuggestions(val.trim());
+            }, 120);
+        } else {
+            setSuggestions([]);
+            setShowSuggestions(false);
+        }
+    };
+
+    // Close suggestions on outside click
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (commanderContainerRef.current && !commanderContainerRef.current.contains(e.target)) {
+                setShowSuggestions(false);
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
+
+    // Voice Command Speech Recognition
+    const lastExecutionTimeRef = useRef(0);
+    const isExecutingRef = useRef(false);
 
     useEffect(() => {
         if (SpeechRecognition) {
@@ -143,13 +171,23 @@ export default function Tasks({ t }) {
             recognitionRef.current.interimResults = false;
 
             recognitionRef.current.onresult = (event) => {
+                // Immediately stop speech engine to prevent double recognition triggers
+                if (recognitionRef.current) {
+                    try { recognitionRef.current.stop(); } catch (e) {}
+                }
+                setIsListening(false);
+
                 const transcript = event.results[0][0].transcript;
                 setCommandText(transcript);
+                setShowSuggestions(false);
                 executeCommand(transcript);
             };
 
             recognitionRef.current.onend = () => setIsListening(false);
-            recognitionRef.current.onerror = () => setIsListening(false);
+            recognitionRef.current.onerror = () => {
+                setIsListening(false);
+                setCommandStatus("Microphone access failed. Check your browser permission.");
+            };
         }
     }, []);
 
@@ -179,8 +217,6 @@ export default function Tasks({ t }) {
             taskRecognitionRef.current.onresult = (event) => {
                 const transcript = event.results[0][0].transcript;
                 setText(transcript);
-                // Optionally auto-add: addTask(transcript); 
-                // but user might want to pick a time, so leave it in input
             };
 
             taskRecognitionRef.current.onend = () => setIsTaskListening(false);
@@ -202,6 +238,19 @@ export default function Tasks({ t }) {
         const cmd = typeof textToRun === 'string' ? textToRun : commandText;
         if (!cmd.trim()) return;
 
+        const now = Date.now();
+        // Responsive debounce (1.2 seconds) to prevent accidental double-clicks while remaining snappy
+        if (now - lastExecutionTimeRef.current < 1200 || isExecutingRef.current) {
+            console.log("Debouncing duplicate execution for:", cmd);
+            return;
+        }
+        lastExecutionTimeRef.current = now;
+        isExecutingRef.current = true;
+
+        setIsLaunching(true);
+        setShowSuggestions(false);
+        setCommandStatus(`Searching Windows for "${cmd}"...`);
+
         try {
             const res = await fetch("http://127.0.0.1:8000/command", {
                 method: "POST",
@@ -209,23 +258,62 @@ export default function Tasks({ t }) {
                 body: JSON.stringify({ command: cmd })
             });
             const data = await res.json();
+            setCommandStatus(data.message || "Command completed.");
+
+            // IF NO APPLICATION FOUND: POP UP JAVASCRIPT ALERT (DO NOT OPEN WEBPAGE)
             if (data.status === "error") {
-                console.error("Command Error:", data.message);
+                alert(`❌ No Application Found\n\nThere is no such application "${cmd}" installed on this computer.`);
             }
-            // Clear input after execution if we used the manual text box
-            if (cmd === commandText) setCommandText("");
+            setCommandText("");
         } catch (err) {
             console.error("Failed executing OS command", err);
-            // Fallback UI or log, since backend might not be online yet.
-            const isOk = window.confirm(`Backend offline! If python was running, it would run: "${cmd}"\n\nIs your backend running on 127.0.0.1:8000?`);
+            setCommandStatus("Commander is offline. Start the backend on port 8000 and try again.");
+            alert("⚠️ TaskPilot Backend is offline. Please start the backend on port 8000.");
+        } finally {
+            setIsLaunching(false);
+            isExecutingRef.current = false;
         }
+    };
+
+    const handleSelectApp = (appName) => {
+        setCommandText(appName);
+        executeCommand(appName);
     };
 
     return (
         <div className="tasks-container">
-            <div className="header-area">
-                <h2>{t("tasks_header")}</h2>
-                <span style={{ color: "var(--text-muted)", fontWeight: "500" }}>{tasks.filter(tk => !tk.done).length} {t("tasks_pending")}</span>
+            <div className="header-area" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <div>
+                    <h2>{t("tasks_header")}</h2>
+                    <span style={{ color: "var(--text-muted)", fontWeight: "500" }}>
+                        {tasks.filter(tk => !tk.done).length} {t("tasks_pending")}
+                    </span>
+                </div>
+
+                {/* NOTIFICATION STATUS & ALARM TEST BUTTONS */}
+                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                    {notifPermission !== "granted" ? (
+                        <button 
+                            className="alarm-test-pill warning"
+                            onClick={handleEnableNotifications}
+                            title="Click to allow Windows notifications"
+                        >
+                            {t("tasks_enable_notif")}
+                        </button>
+                    ) : (
+                        <span className="notif-badge active" title="Windows Notifications are connected">
+                            {t("tasks_notif_connected")}
+                        </span>
+                    )}
+
+                    <button 
+                        className="alarm-test-pill"
+                        onClick={handleTestAlarmAndNotification}
+                        title="Test alarm buzzer and Windows notification panel banner"
+                    >
+                        {t("tasks_test_alarm")}
+                    </button>
+                </div>
             </div>
 
             <div className="task-input">
@@ -236,7 +324,7 @@ export default function Tasks({ t }) {
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     placeholder={t("tasks_speak_type")}
-                    onKeyDown={(e) => e.key === "Enter" && addTask()}
+                    onKeyDown={(e) => e.key === "Enter" && handleAddTask()}
                 />
                 <button
                     className="fidget-btn"
@@ -246,18 +334,25 @@ export default function Tasks({ t }) {
                 >
                     {taskTime ? `⏰ ${taskTime}` : `⏰ ${t("tasks_set_time")}`}
                 </button>
-                <button className="btn-primary" onClick={() => addTask()}>{t("tasks_add")}</button>
+                <button className="btn-primary" onClick={() => handleAddTask()}>{t("tasks_add")}</button>
             </div>
 
-            <div className="command-bar-container">
-                <h3 style={{ marginBottom: "1rem", fontSize: "1.1rem", fontFamily: "'Outfit', sans-serif" }}>{t("tasks_commander_title")}</h3>
-                <div className="command-input">
+            <div className="command-bar-container" ref={commanderContainerRef}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: "0.75rem" }}>
+                    <h3 style={{ margin: 0, fontSize: "1.1rem", fontFamily: "'Outfit', sans-serif" }}>{t("tasks_commander_title")}</h3>
+                    <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", opacity: 0.85 }}>{t("tasks_commander_sub")}</span>
+                </div>
+                
+                <div className="command-input" style={{ position: 'relative' }}>
                     <button className={`mic-btn ${isListening ? 'listening' : ''}`} onClick={toggleListen} title="Voice Command">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
                     </button>
-                    <input
+                    <input 
                         value={commandText}
-                        onChange={(e) => setCommandText(e.target.value)}
+                        onChange={(e) => handleCommandInputChange(e.target.value)}
+                        onFocus={() => {
+                            if (commandText.trim()) fetchAppSuggestions(commandText.trim());
+                        }}
                         placeholder={t("tasks_commander_placeholder")}
                         onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -265,15 +360,58 @@ export default function Tasks({ t }) {
                             }
                         }}
                     />
-                    {/* The run button is removed because enter key auto executes it */}
+                    <button 
+                        className="btn-primary" 
+                        disabled={isLaunching || !commandText.trim()}
+                        onClick={() => executeCommand(commandText)}
+                        style={{ padding: '0.5rem 1rem', fontSize: '0.9rem', borderRadius: '10px' }}
+                    >
+                        {t("tasks_commander_launch")}
+                    </button>
                 </div>
+
+                {/* Windows Search Style Live Suggestions Dropdown */}
+                {showSuggestions && suggestions.length > 0 && (
+                    <div className="os-search-dropdown">
+                        <div className="os-search-header">
+                            <span>{t("tasks_commander_best_match")}</span>
+                            <span className="os-search-hint">{t("tasks_commander_press_enter")}</span>
+                        </div>
+                        {suggestions.map((app, idx) => (
+                            <div 
+                                key={idx} 
+                                className="os-search-item"
+                                onClick={() => handleSelectApp(app.name)}
+                            >
+                                <div className="os-app-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                        <line x1="3" y1="9" x2="21" y2="9"></line>
+                                        <line x1="9" y1="21" x2="9" y2="9"></line>
+                                    </svg>
+                                </div>
+                                <div className="os-app-info">
+                                    <span className="os-app-name">{app.name}</span>
+                                    <span className="os-app-type">{t("tasks_commander_installed_app")}</span>
+                                </div>
+                                <span className="os-app-action">{t("tasks_commander_open")}</span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {commandStatus && (
+                    <p role="status" style={{ margin: "0.65rem 0 0", color: "var(--accent-color)", fontSize: "0.9rem", fontWeight: "500" }}>
+                        {commandStatus}
+                    </p>
+                )}
             </div>
 
             <div className="tasks-list">
-                {tasks.map((t, i) => (
-                    <div key={i} className={`task-item ${t.done ? "completed" : ""}`} onClick={() => toggleTask(i)}>
+                {tasks.map((taskItem, i) => (
+                    <div key={taskItem.id || i} className={`task-item ${taskItem.done ? "completed" : ""}`} onClick={() => handleToggleTask(i)}>
                         <div className="check">
-                            {t.done && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>}
+                            {taskItem.done && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>}
                         </div>
 
                         {editingIndex === i ? (
@@ -289,26 +427,26 @@ export default function Tasks({ t }) {
                                 style={{ flex: 1, background: 'var(--ai-msg-bg)', border: '1px solid var(--accent-color)', borderRadius: '4px', color: 'var(--text-main)', padding: '0.25rem 0.5rem', outline: 'none' }}
                             />
                         ) : (
-                            <span style={{ flex: 1 }}>{t.text}</span>
+                            <span style={{ flex: 1 }}>{taskItem.text}</span>
                         )}
 
-                        {t.time && editingIndex !== i && (
-                            <span style={{ fontSize: "0.85rem", color: "var(--accent-color)", marginRight: '1rem' }}>
-                                ⏰ {t.time}
+                        {taskItem.time && editingIndex !== i && (
+                            <span style={{ fontSize: "0.85rem", color: "var(--accent-color)", marginRight: '1rem', fontWeight: "600" }}>
+                                ⏰ {taskItem.time}
                             </span>
                         )}
 
                         <div className="task-actions" style={{ display: 'flex', gap: '0.5rem', marginLeft: 'auto' }}>
                             {editingIndex === i ? (
-                                <button className="icon-action-btn" onClick={(e) => saveEdit(i, e)} title="Save" style={{ color: '#22c55e' }}>
+                                <button className="icon-action-btn" onClick={(e) => saveEdit(i, e)} title={t("tasks_edit_save")} style={{ color: '#22c55e' }}>
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                 </button>
                             ) : (
-                                <button className="icon-action-btn" onClick={(e) => startEditing(i, t.text, e)} title="Edit Task" style={{ color: 'var(--text-muted)' }}>
+                                <button className="icon-action-btn" onClick={(e) => startEditing(i, taskItem.text, e)} title={t("tasks_edit_task")} style={{ color: 'var(--text-muted)' }}>
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                                 </button>
                             )}
-                            <button className="icon-action-btn" onClick={(e) => deleteTask(i, e)} title="Delete Task" style={{ color: '#ef4444' }}>
+                            <button className="icon-action-btn" onClick={(e) => handleDeleteTask(i, e)} title={t("tasks_delete_task")} style={{ color: '#ef4444' }}>
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                             </button>
                         </div>
@@ -320,11 +458,11 @@ export default function Tasks({ t }) {
             {showTimePicker && (
                 <div className="time-picker-overlay">
                     <div className="time-picker-modal">
-                        <h3>Set Alarm Time</h3>
+                        <h3>{t("tasks_time_picker_title")}</h3>
 
                         <div className="time-format-toggle">
-                            <button className={timeFormat === '12h' ? 'active' : ''} onClick={() => setTimeFormat('12h')}>12 Hour</button>
-                            <button className={timeFormat === '24h' ? 'active' : ''} onClick={() => setTimeFormat('24h')}>24 Hour</button>
+                            <button className={timeFormat === '12h' ? 'active' : ''} onClick={() => setTimeFormat('12h')}>{t("tasks_time_12h")}</button>
+                            <button className={timeFormat === '24h' ? 'active' : ''} onClick={() => setTimeFormat('24h')}>{t("tasks_time_24h")}</button>
                         </div>
 
                         <div className="time-selectors">
@@ -352,7 +490,7 @@ export default function Tasks({ t }) {
                         </div>
 
                         <div className="time-picker-actions">
-                            <button onClick={() => setShowTimePicker(false)} style={{ background: 'transparent', color: 'var(--text-main)', border: 'none', cursor: 'pointer', padding: '0.5rem 1rem' }}>Cancel</button>
+                            <button onClick={() => setShowTimePicker(false)} style={{ background: 'transparent', color: 'var(--text-main)', border: 'none', cursor: 'pointer', padding: '0.5rem 1rem' }}>{t("tasks_time_cancel")}</button>
                             <button className="btn-primary" onClick={() => {
                                 let finalH = parseInt(pickerHour, 10);
                                 if (timeFormat === '12h') {
@@ -362,7 +500,7 @@ export default function Tasks({ t }) {
                                 const finalTimeStr = `${finalH.toString().padStart(2, '0')}:${pickerMinute}`;
                                 setTaskTime(finalTimeStr);
                                 setShowTimePicker(false);
-                            }}>Set Timer</button>
+                            }}>{t("tasks_time_done")}</button>
                         </div>
                     </div>
                 </div>
