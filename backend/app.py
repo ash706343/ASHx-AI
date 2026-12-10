@@ -378,28 +378,22 @@ def ask(req: ChatRequest):
         target_app = re.sub(r"[.!?]+$", "", target_app).strip()
         target_app = re.sub(r"\s+(?:new\s+tab|new\s+window|tab|window|browser|app|application|please|for me|now)$", "", target_app, flags=re.IGNORECASE).strip()
         target_app = re.sub(r"^(?:the|a|an|new)\s+", "", target_app, flags=re.IGNORECASE).strip()
-        matches = search_installed_apps(target_app, limit=3)
-        if matches:
-            top_app = matches[0]
-            success, launch_msg = launch_app_once(
-                name=top_app["name"],
-                appid=top_app.get("appid", ""),
-                path=top_app.get("path", ""),
-                command_hint=raw_msg
-            )
+        batch = launch_multiple_apps(target_app, command_hint=raw_msg)
+        if batch["launched"]:
             return {
-                "reply": f"🚀 {launch_msg}",
-                "status": "success" if success else "error",
-                "app": top_app,
-                "app_error": not success,
-                "message": launch_msg
+                "reply": f"🚀 {batch['message']}",
+                "status": "success",
+                "app": batch["launched"][0]["app"],
+                "apps": batch["launched"],
+                "app_error": False,
+                "message": batch["message"]
             }
         else:
             return {
-                "reply": f"⚠️ There is no such application '{target_app}' installed on this computer.",
+                "reply": f"⚠️ {batch['message']}",
                 "status": "error",
                 "app_error": True,
-                "message": f"There is no such application '{target_app}' installed on this computer."
+                "message": batch["message"]
             }
 
     # 2. VOICE / TEXT COMMAND: SET REMINDER / ALARM
@@ -448,7 +442,17 @@ def ask(req: ChatRequest):
 
     # 3. NORMAL CHAT WITH GROQ LLM
     try:
-        messages = []
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are TaskPilot, a helpful, concise, and well-structured AI engineering assistant. "
+                    "Always organize your responses cleanly using short paragraphs, clear Markdown headings (###), "
+                    "bulleted/numbered lists, proper Markdown tables (with a blank line before and after tables), "
+                    "and fenced code blocks with language tags (e.g. ```python). Avoid walls of unformatted text."
+                )
+            }
+        ]
         if req.history:
             messages.extend(req.history)
         messages.append({"role": "user", "content": req.message})
@@ -1242,6 +1246,84 @@ def get_apps(q: Optional[str] = ""):
     return {"apps": results}
 
 
+def split_multi_app_commands(cmd: str) -> List[str]:
+    """Split a command like 'open chrome, excel and vs code' into individual app targets."""
+    cleaned = cmd.strip()
+    stripped = re.sub(
+        r"^(?:please\s+)?(?:can\s+you\s+)?(?:i\s+want\s+(?:you\s+)?to\s+)?(?:open|launch|start|run)(?:\s+up)?\s+",
+        "",
+        cleaned,
+        flags=re.IGNORECASE
+    ).strip()
+
+    if re.search(r"^(?:snip\s+and\s+sketch)$", stripped, re.IGNORECASE):
+        return [cleaned]
+
+    parts = [p.strip() for p in re.split(r"\s*(?:,|\s+and\s+|\s*&\s*|\s*\+\s*)\s*", stripped) if p.strip()]
+    cleaned_parts = []
+    for p in parts:
+        p = re.sub(r"^(?:also|then|please|open|launch|start|run)\s+", "", p, flags=re.IGNORECASE).strip()
+        p = re.sub(r"[.!?]+$", "", p).strip()
+        if p:
+            cleaned_parts.append(p)
+    return cleaned_parts if cleaned_parts else [cleaned]
+
+
+def launch_multiple_apps(cmd: str, command_hint: str = "") -> Dict:
+    """Search and launch one or multiple applications from a single command."""
+    targets = split_multi_app_commands(cmd)
+    launched = []
+    not_found = []
+    seen_names = set()
+
+    for target in targets:
+        matches = search_installed_apps(target, limit=3)
+        if not matches:
+            not_found.append(target)
+            continue
+        top_app = matches[0]
+        app_key = top_app["name"].lower()
+        if app_key in seen_names:
+            continue
+        seen_names.add(app_key)
+        success, msg = launch_app_once(
+            name=top_app["name"],
+            appid=top_app.get("appid", ""),
+            path=top_app.get("path", ""),
+            command_hint=command_hint or cmd
+        )
+        launched.append({
+            "app": top_app,
+            "success": success,
+            "message": msg,
+            "related": matches[1:] if len(matches) > 1 else []
+        })
+
+    if not launched:
+        missing_str = ", ".join(not_found) if not_found else cmd
+        return {
+            "status": "error",
+            "message": f"There is no such application '{missing_str}' installed on this computer.",
+            "launched": [],
+            "not_found": not_found
+        }
+
+    names = [item["app"]["name"] for item in launched]
+    if len(names) == 1 and not not_found:
+        summary = launched[0]["message"]
+    else:
+        summary = f"Opening {', '.join(names)}."
+        if not_found:
+            summary += f" (Not found: {', '.join(not_found)})"
+
+    return {
+        "status": "success" if any(x["success"] for x in launched) else "info",
+        "message": summary,
+        "launched": launched,
+        "not_found": not_found
+    }
+
+
 # ---------- OS COMMAND ENDPOINT ----------
 @app.post("/command")
 def run_command(req: CommandRequest):
@@ -1249,23 +1331,19 @@ def run_command(req: CommandRequest):
     if not cmd:
         return {"status": "error", "message": "Please say or type an app name to open."}
 
-    matches = search_installed_apps(cmd, limit=3)
-    if not matches:
+    batch = launch_multiple_apps(cmd, command_hint=cmd)
+    if not batch["launched"]:
         return {
             "status": "error",
-            "message": f"There is no such application '{cmd}' installed on this computer."
+            "message": batch["message"]
         }
 
-    top_app = matches[0]
-    success, msg = launch_app_once(
-        name=top_app["name"],
-        appid=top_app.get("appid", ""),
-        path=top_app.get("path", ""),
-        command_hint=cmd
-    )
+    first = batch["launched"][0]
     return {
-        "status": "success" if success else "info",
-        "message": msg,
-        "app": top_app,
-        "related": matches[1:] if len(matches) > 1 else []
+        "status": batch["status"],
+        "message": batch["message"],
+        "app": first["app"],
+        "apps": [item["app"] for item in batch["launched"]],
+        "not_found": batch["not_found"],
+        "related": first["related"]
     }

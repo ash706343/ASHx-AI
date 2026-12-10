@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import AsteroidAsh from "./AsteroidAsh"; /* Imported to reuse asteroid renderers */
 
 // Web Speech API
@@ -56,39 +57,97 @@ const TerminalCodeBlock = ({ inline, className, children, ...props }) => {
   );
 };
 
-export default function Chat({ chat, addMessage, createNewChat, addReminderFromChat, t }) {
+export default function Chat({ chat, addMessage, createNewChat, addReminderFromChat, language = "en", t }) {
   const endRef = useRef(null);
+  const textareaRef = useRef(null);
   const [input, setInput] = useState("");
   // Background Toggle
   const [showBackground, setShowBackground] = useState(false);
 
-  // Speech Recognition
+  // Speech Recognition (with live interim streaming & language sync)
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef(null);
+  const baseInputRef = useRef("");
+  const inputRef = useRef("");
+  inputRef.current = input;
+
+  // Auto-resize chat textarea up to 160px, then scroll
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = 160;
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [input]);
+
+  const speechLangMap = {
+    en: "en-US",
+    es: "es-ES",
+    fr: "fr-FR",
+    de: "de-DE",
+    hi: "hi-IN"
+  };
 
   useEffect(() => {
     if (SpeechRecognition) {
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = false;
+      const rec = new SpeechRecognition();
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+      rec.lang = speechLangMap[language] || "en-US";
 
-      recognitionRef.current.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        setInput((prev) => prev ? prev + " " + transcript : transcript);
+      rec.onresult = (event) => {
+        let finalStr = "";
+        let interimStr = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const text = res[0]?.transcript || "";
+          if (res.isFinal) finalStr += text;
+          else interimStr += text;
+        }
+        const combined = (finalStr + interimStr).trim();
+        const prefix = baseInputRef.current.trim();
+        setInput(prefix ? `${prefix} ${combined}`.trim() : combined);
       };
 
-      recognitionRef.current.onend = () => setIsListening(false);
-      recognitionRef.current.onerror = () => setIsListening(false);
+      rec.onend = () => setIsListening(false);
+      rec.onerror = (event) => {
+        setIsListening(false);
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          alert("Microphone permission was denied. Please allow microphone access in your browser.");
+        } else if (event.error === "audio-capture") {
+          alert("No microphone was detected on this device.");
+        }
+      };
+
+      recognitionRef.current = rec;
     }
-  }, []);
+    return () => {
+      if (recognitionRef.current) {
+        try { recognitionRef.current.abort(); } catch (e) {}
+      }
+    };
+  }, [language]);
 
   const toggleListen = () => {
-    if (!recognitionRef.current) return;
+    if (!recognitionRef.current) {
+      alert("Your browser does not support Speech Recognition.");
+      return;
+    }
     if (isListening) {
       recognitionRef.current.stop();
+      setIsListening(false);
     } else {
-      recognitionRef.current.start();
-      setIsListening(true);
+      baseInputRef.current = inputRef.current;
+      recognitionRef.current.lang = speechLangMap[language] || "en-US";
+      try {
+        recognitionRef.current.start();
+        setIsListening(true);
+      } catch (e) {
+        setIsListening(false);
+      }
     }
   };
 
@@ -262,8 +321,14 @@ export default function Chat({ chat, addMessage, createNewChat, addReminderFromC
             chat.messages.map((m, i) => (
               <div key={i} className={`bubble ${m.role}`} style={{ position: "relative" }}>
                 <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
                   components={{
-                    code: TerminalCodeBlock
+                    code: TerminalCodeBlock,
+                    table: ({ node, ...props }) => (
+                      <div className="markdown-table-wrap">
+                        <table {...props} />
+                      </div>
+                    )
                   }}
                 >
                   {m.text}
@@ -327,12 +392,19 @@ export default function Chat({ chat, addMessage, createNewChat, addReminderFromC
           <button className={`mic-btn ${isListening ? 'listening' : ''}`} onClick={toggleListen} title={t ? t("chat_voice_input") : "Voice Dictation"} style={{ flexShrink: 0 }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>
           </button>
-          <input
+          <textarea
+            ref={textareaRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={t("chat_input_placeholder")}
-            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-            className="fidget-input"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+              }
+            }}
+            className="fidget-input chat-textarea"
           />
           <button onClick={() => sendMessage()} title={t("chat_send")} className="fidget-scale send-btn">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>

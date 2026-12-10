@@ -1,14 +1,27 @@
 import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
+
+/**
+ * Detects whether text contains non-Latin scripts (Devanagari/Hindi, Arabic, CJK, Cyrillic, etc.)
+ * that standard jsPDF Helvetica/Courier fonts cannot encode directly.
+ */
+function hasNonLatinScript(text) {
+  if (!text) return false;
+  return /[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u0980-\u0D7F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(text);
+}
 
 /**
  * Sanitizes text to remove non-ASCII mojibake / foreign characters
- * and translates special unicode symbols (smart quotes, dashes, emojis, bullets)
- * into standard clean characters that render flawlessly in PDF standard fonts.
+ * and translates special unicode symbols (smart quotes, dashes, arrows, math, currencies)
+ * into standard clean ASCII characters that render flawlessly in PDF standard fonts.
  */
 export function sanitizeForPdf(text) {
   if (!text) return "";
 
   return text
+    // Replace non-breaking / zero-width spaces
+    .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
     // Replace smart quotes and apostrophes
     .replace(/[\u201C\u201D\u201E\u00AB\u00BB]/g, '"')
     .replace(/[\u2018\u2019\u201A\u2039\u203A]/g, "'")
@@ -16,27 +29,138 @@ export function sanitizeForPdf(text) {
     .replace(/[\u2014\u2013\u2015]/g, " -- ")
     // Replace ellipsis
     .replace(/\u2026/g, "...")
-    // Replace bullets
+    // Replace bullets & checkmarks
     .replace(/[\u2022\u25E6\u2023\u2043]/g, "- ")
+    .replace(/[\u2713\u2714\u2611]/g, "[v]")
+    .replace(/[\u2717\u2718\u274C]/g, "[x]")
+    .replace(/[\u2605\u2606]/g, "*")
+    // Replace arrows & common math/currency symbols
+    .replace(/\u2192/g, "->")
+    .replace(/\u2190/g, "<-")
+    .replace(/\u2194/g, "<->")
+    .replace(/\u21D2/g, "=>")
+    .replace(/\u00D7/g, "x")
+    .replace(/\u00F7/g, "/")
+    .replace(/\u00B1/g, "+/-")
+    .replace(/\u2264/g, "<=")
+    .replace(/\u2265/g, ">=")
+    .replace(/\u2260/g, "!=")
+    .replace(/\u2248/g, "~=")
+    .replace(/\u00B0/g, " deg")
+    .replace(/\u20B9/g, "Rs.")
+    .replace(/\u20AC/g, "EUR ")
+    .replace(/\u00A3/g, "GBP ")
+    .replace(/\u00A5/g, "JPY ")
     // Remove all emojis / pictographs safely via Unicode property
     .replace(/\p{Extended_Pictographic}/gu, "")
     // Remove surrogate pairs
     .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "")
-    // Decompose accented characters into base letters (e.g. ā -> a, é -> e)
+    // Decompose accented characters into base letters (e.g. a, e)
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     // Remove any remaining unsupported characters outside basic printable ASCII
     .replace(/[^\x20-\x7E\n\r\t]/g, "");
 }
 
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Fallback Unicode-safe PDF renderer using browser font rendering + html2canvas
+ * for conversations containing Hindi, Arabic, CJK, Cyrillic, or other non-Latin scripts.
+ */
+async function exportUnicodeChatToPdf(chat, safeFilename) {
+  const container = document.createElement("div");
+  container.style.position = "fixed";
+  container.style.left = "-10000px";
+  container.style.top = "0";
+  container.style.width = "760px";
+  container.style.padding = "32px";
+  container.style.background = "#ffffff";
+  container.style.color = "#0f172a";
+  container.style.fontFamily = "'Inter', 'Segoe UI', system-ui, sans-serif";
+  container.style.lineHeight = "1.6";
+
+  const exportDate = new Date().toLocaleDateString(undefined, {
+    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+  });
+
+  const msgsHtml = (chat.messages || []).map((msg) => {
+    const isUser = msg.role === "user";
+    const badgeBg = isUser ? "#eff6ff" : "#f5f3ff";
+    const badgeBorder = isUser ? "#bfdbfe" : "#ddd6fe";
+    const badgeColor = isUser ? "#1d4ed8" : "#6d28d9";
+    const label = isUser ? "You" : "TaskPilot AI";
+    const formatted = escapeHtml(msg.text || "").replace(/\n/g, "<br/>");
+    return `
+      <div style="margin-bottom:18px;">
+        <div style="background:${badgeBg};border:1px solid ${badgeBorder};color:${badgeColor};font-weight:700;padding:6px 12px;border-radius:8px;font-size:13px;margin-bottom:8px;">
+          ${label}
+        </div>
+        <div style="font-size:13px;color:#1e293b;white-space:pre-wrap;word-break:break-word;">${formatted}</div>
+      </div>
+    `;
+  }).join("");
+
+  container.innerHTML = `
+    <div style="background:#1e293b;color:#fff;padding:12px 18px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <strong style="font-size:14px;">TaskPilot AI | Conversation Export</strong>
+      <span style="font-size:12px;opacity:0.85;">${escapeHtml(exportDate)}</span>
+    </div>
+    <h1 style="font-size:22px;margin:0 0 12px 0;color:#0f172a;">${escapeHtml(chat.title || "TaskPilot Conversation")}</h1>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 18px 0;"/>
+    ${msgsHtml}
+  `;
+
+  document.body.appendChild(container);
+  try {
+    const canvas = await html2canvas(container, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+    const imgData = canvas.toDataURL("image/png");
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const imgWidth = pageWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    doc.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+    while (heightLeft > 0) {
+      position = heightLeft - imgHeight;
+      doc.addPage();
+      doc.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+    doc.save(`${safeFilename || "TaskPilot_Chat"}.pdf`);
+  } finally {
+    document.body.removeChild(container);
+  }
+}
+
 /**
  * Professional PDF Exporter for TaskPilot Chat Conversations.
- * Fixes code alignment with monospaced Courier font & shaded background boxes,
- * renders markdown tables with structured cell borders,
- * converts headers/lists properly, and prevents any "alien language" / mojibake.
+ * Uses crisp vector PDF layout for Latin/English/code chats and automatic Unicode
+ * canvas rendering when non-Latin scripts are present, preventing any mojibake.
  */
-export function exportChatToPdf(chat) {
+export async function exportChatToPdf(chat) {
   if (!chat) return;
+
+  const safeFilename = (chat.title || "Chat_Export")
+    .replace(/[^a-zA-Z0-9_\-\s]/g, "")
+    .trim()
+    .replace(/\s+/g, "_");
+
+  const combinedRaw = [chat.title || "", ...(chat.messages || []).map(m => m.text || "")].join("\n");
+  if (hasNonLatinScript(combinedRaw)) {
+    await exportUnicodeChatToPdf(chat, safeFilename);
+    return;
+  }
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -151,12 +275,6 @@ export function exportChatToPdf(chat) {
     doc.text("TaskPilot AI Assistant", marginX, pageHeight - 8);
     doc.text("Confidential & Personal", pageWidth - marginX, pageHeight - 8, { align: "right" });
   }
-
-  // Safe file name
-  const safeFilename = (chat.title || "Chat_Export")
-    .replace(/[^a-zA-Z0-9_\-\s]/g, "")
-    .trim()
-    .replace(/\s+/g, "_");
 
   doc.save(`${safeFilename || "TaskPilot_Chat"}.pdf`);
 }

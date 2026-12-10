@@ -26,10 +26,6 @@ export default function Sidebar({
     <aside className="sidebar fidget-panel">
       <div className="hud-brand-header">
         <h1 className="logo fidget-logo">TaskPilot</h1>
-        <div className="hud-status-pill">
-          <span className="hud-status-dot" />
-          <span>NEURAL CORE // ONLINE</span>
-        </div>
       </div>
 
       <nav>

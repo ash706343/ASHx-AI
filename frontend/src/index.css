@@ -449,6 +449,85 @@ body {
   color: white;
 }
 
+/* STRUCTURED TABLES, BLOCKQUOTES & DIVIDERS IN CHAT */
+.bubble.ai {
+  max-width: 82%;
+  line-height: 1.65;
+}
+
+.markdown-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.9rem 0;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(5, 10, 22, 0.45);
+}
+
+.light .markdown-table-wrap {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.bubble table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.bubble thead {
+  background: rgba(6, 182, 212, 0.14);
+}
+
+.bubble th {
+  padding: 0.65rem 0.9rem;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  color: var(--accent-color);
+  border-bottom: 1px solid var(--glass-border);
+  white-space: nowrap;
+}
+
+.bubble td {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.light .bubble td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.bubble tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.bubble tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.bubble blockquote {
+  margin: 0.85rem 0;
+  padding: 0.6rem 1rem;
+  border-left: 3px solid var(--accent-color);
+  background: rgba(6, 182, 212, 0.08);
+  border-radius: 0 8px 8px 0;
+  color: var(--text-main);
+}
+
+.bubble hr {
+  border: none;
+  border-top: 1px solid var(--glass-border);
+  margin: 1rem 0;
+}
+
+.bubble ul li::marker,
+.bubble ol li::marker {
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
 /* TERMINAL CODE BLOCK STYLING */
 .terminal-code-block {
   margin: 1rem 0;
@@ -2013,6 +2092,48 @@ body::after {
 }
 
 /* Futuristic Chat Input Bar */
+.chat-input-bar {
+  align-items: flex-end;
+}
+
+.chat-input-bar textarea.chat-textarea {
+  flex: 1;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
+  padding: 0.9rem 1.35rem;
+  border-radius: 24px;
+  outline: none;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.45;
+  min-height: 50px;
+  max-height: 160px;
+  resize: none;
+  overflow-y: hidden;
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.light .chat-input-bar textarea.chat-textarea {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.chat-input-bar textarea.chat-textarea:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--hud-glow, rgba(6, 182, 212, 0.25)), 0 0 22px rgba(6, 182, 212, 0.15);
+}
+
+.chat-input-bar textarea.chat-textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-input-bar textarea.chat-textarea::-webkit-scrollbar-thumb {
+  background: var(--glass-border);
+  border-radius: 10px;
+}
+
 .chat-input-bar input {
   backdrop-filter: blur(12px);
   transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
@@ -2076,6 +2197,57 @@ body::after {
 .os-search-dropdown {
   border: 1px solid rgba(56, 189, 248, 0.28);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+/* Multi-App Quick Launch & Routines */
+.multi-launch-panel {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.multi-launch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.multi-launch-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-right: 0.2rem;
+}
+
+.routine-chip-btn,
+.app-select-chip {
+  background: var(--ai-msg-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text-main);
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-family: 'Outfit', sans-serif;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.routine-chip-btn:hover,
+.app-select-chip:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-color);
+  box-shadow: 0 4px 12px var(--hud-glow, rgba(6, 182, 212, 0.25));
+}
+
+.app-select-chip.selected {
+  background: linear-gradient(135deg, var(--accent-color), #4f46e5);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 14px var(--hud-glow, rgba(6, 182, 212, 0.35));
 }
 
 /* Reduced Motion Accessibility */

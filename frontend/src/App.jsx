@@ -18,20 +18,48 @@ import "./App.css";
 import "./index.css";
 
 export default function App() {
-  const [theme, setTheme] = useState("dark");
-  const [section, setSection] = useState("chat");
-  const [language, setLanguage] = useState(localStorage.getItem('myai_lang') || 'en');
+  const [theme, setTheme] = useState(() => localStorage.getItem("taskpilot_theme") || "dark");
+  const [section, setSection] = useState(() => localStorage.getItem("taskpilot_section") || "chat");
+  const [language, setLanguage] = useState(() => localStorage.getItem("myai_lang") || "en");
 
   const t = (key) => {
     return translations[language]?.[key] || translations['en'][key] || key;
   };
 
-  // Multiple Chats State
-  const [chats, setChats] = useState([
-    { id: Date.now(), title: "New Chat", messages: [{ role: "ai", text: "Hello! I am TaskPilot. How can I assist you today?" }] }
-  ]);
-  const [activeChatId, setActiveChatId] = useState(chats[0].id);
-  const [isChatListOpen, setIsChatListOpen] = useState(true);
+  // Multiple Chats State (persisted in localStorage)
+  const [chats, setChats] = useState(() => {
+    try {
+      const saved = localStorage.getItem("taskpilot_chats");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.error("Failed to load chats from local storage", e);
+    }
+    return [
+      { id: Date.now(), title: "New Chat", messages: [{ role: "ai", text: "Hello! I am TaskPilot. How can I assist you today?" }] }
+    ];
+  });
+
+  const [activeChatId, setActiveChatId] = useState(() => {
+    try {
+      const savedId = localStorage.getItem("taskpilot_active_chat");
+      if (savedId) {
+        const parsedId = JSON.parse(savedId);
+        if (chats.some(c => c.id === parsedId)) return parsedId;
+      }
+    } catch (e) {}
+    return chats[0].id;
+  });
+
+  const [isChatListOpen, setIsChatListOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem("taskpilot_chat_list_open");
+      if (saved !== null) return JSON.parse(saved);
+    } catch (e) {}
+    return true;
+  });
 
   // Centralized Tasks & Reminders State (persisted in localStorage + backend sync)
   const [tasks, setTasks] = useState(() => {
@@ -202,7 +230,32 @@ export default function App() {
 
   useEffect(() => {
     document.body.className = theme;
+    localStorage.setItem("taskpilot_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("taskpilot_section", section);
+  }, [section]);
+
+  useEffect(() => {
+    localStorage.setItem("myai_lang", language);
+  }, [language]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("taskpilot_chats", JSON.stringify(chats));
+    } catch (e) {
+      console.error("Failed to save chats to local storage", e);
+    }
+  }, [chats]);
+
+  useEffect(() => {
+    localStorage.setItem("taskpilot_active_chat", JSON.stringify(activeChatId));
+  }, [activeChatId]);
+
+  useEffect(() => {
+    localStorage.setItem("taskpilot_chat_list_open", JSON.stringify(isChatListOpen));
+  }, [isChatListOpen]);
 
   const activeChat = chats.find(c => c.id === activeChatId) || chats[0];
 
@@ -393,6 +446,7 @@ export default function App() {
               addMessage={addMessage}
               createNewChat={createNewChat}
               addReminderFromChat={addReminderFromChat}
+              language={language}
               t={t}
             />
           ) : section === "tasks" ? (
@@ -403,6 +457,7 @@ export default function App() {
               deleteTask={deleteTask}
               editTask={editTask}
               triggerTestAlarm={triggerTestAlarm}
+              language={language}
               t={t}
             />
           ) : section === "game" ? (

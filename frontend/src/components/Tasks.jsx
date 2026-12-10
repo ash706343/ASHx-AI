@@ -15,6 +15,7 @@ export default function Tasks({
     deleteTask: parentDeleteTask, 
     editTask: parentEditTask, 
     triggerTestAlarm,
+    language = "en",
     t 
 }) {
     const [text, setText] = useState("");
@@ -160,36 +161,111 @@ export default function Tasks({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    // Voice Command Speech Recognition
+    // Voice Command Speech Recognition (live interim streaming + language sync)
     const lastExecutionTimeRef = useRef(0);
     const isExecutingRef = useRef(false);
+    const liveTranscriptRef = useRef("");
+    const [selectedApps, setSelectedApps] = useState([]);
+
+    const speechLangMap = {
+        en: "en-US",
+        es: "es-ES",
+        fr: "fr-FR",
+        de: "de-DE",
+        hi: "hi-IN"
+    };
+
+    const QUICK_APPS = [
+        "Google Chrome",
+        "Visual Studio Code",
+        "Excel",
+        "PowerPoint",
+        "Word",
+        "Calculator",
+        "Notepad",
+        "Windows Terminal",
+        "Windows Settings",
+        "Firefox"
+    ];
+
+    const QUICK_ROUTINES = [
+        { label: "Coding Stack", apps: "Visual Studio Code, Google Chrome, Windows Terminal" },
+        { label: "Office Suite", apps: "Excel, PowerPoint, Word" },
+        { label: "Daily Tools", apps: "Google Chrome, Calculator, Notepad" }
+    ];
+
+    const toggleQuickApp = (appName) => {
+        setSelectedApps(prev =>
+            prev.includes(appName) ? prev.filter(a => a !== appName) : [...prev, appName]
+        );
+    };
+
+    const launchSelectedApps = () => {
+        if (selectedApps.length === 0) return;
+        executeCommand(selectedApps.join(", "));
+        setSelectedApps([]);
+    };
 
     useEffect(() => {
         if (SpeechRecognition) {
-            recognitionRef.current = new SpeechRecognition();
-            recognitionRef.current.continuous = false;
-            recognitionRef.current.interimResults = false;
+            const rec = new SpeechRecognition();
+            rec.continuous = false;
+            rec.interimResults = true;
+            rec.maxAlternatives = 3;
+            rec.lang = speechLangMap[language] || "en-US";
 
-            recognitionRef.current.onresult = (event) => {
-                // Immediately stop speech engine to prevent double recognition triggers
-                if (recognitionRef.current) {
-                    try { recognitionRef.current.stop(); } catch (e) {}
+            rec.onresult = (event) => {
+                let finalStr = "";
+                let interimStr = "";
+                for (let i = 0; i < event.results.length; i++) {
+                    const res = event.results[i];
+                    const text = res[0]?.transcript || "";
+                    if (res.isFinal) finalStr += text;
+                    else interimStr += text;
                 }
-                setIsListening(false);
-
-                const transcript = event.results[0][0].transcript;
-                setCommandText(transcript);
+                const combined = (finalStr + interimStr).replace(/[.!?]+$/, "").trim();
+                liveTranscriptRef.current = combined;
+                setCommandText(combined);
                 setShowSuggestions(false);
-                executeCommand(transcript);
+
+                if (finalStr.trim()) {
+                    try { rec.stop(); } catch (e) {}
+                    setIsListening(false);
+                    liveTranscriptRef.current = "";
+                    executeCommand(finalStr.replace(/[.!?]+$/, "").trim());
+                }
             };
 
-            recognitionRef.current.onend = () => setIsListening(false);
-            recognitionRef.current.onerror = () => {
+            rec.onend = () => {
                 setIsListening(false);
-                setCommandStatus("Microphone access failed. Check your browser permission.");
+                if (liveTranscriptRef.current) {
+                    const pending = liveTranscriptRef.current;
+                    liveTranscriptRef.current = "";
+                    executeCommand(pending);
+                }
             };
+            rec.onerror = (event) => {
+                setIsListening(false);
+                liveTranscriptRef.current = "";
+                if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    setCommandStatus("Microphone permission denied. Allow mic access in your browser.");
+                } else if (event.error === "no-speech") {
+                    setCommandStatus("No speech detected. Please speak clearly and try again.");
+                } else if (event.error === "audio-capture") {
+                    setCommandStatus("No microphone detected on this computer.");
+                } else {
+                    setCommandStatus("Voice recognition error. Please try again.");
+                }
+            };
+
+            recognitionRef.current = rec;
         }
-    }, []);
+        return () => {
+            if (recognitionRef.current) {
+                try { recognitionRef.current.abort(); } catch (e) {}
+            }
+        };
+    }, [language]);
 
     const toggleListen = () => {
         if (!recognitionRef.current) {
@@ -199,38 +275,72 @@ export default function Tasks({
         if (isListening) {
             recognitionRef.current.stop();
         } else {
-            recognitionRef.current.start();
-            setIsListening(true);
+            liveTranscriptRef.current = "";
+            recognitionRef.current.lang = speechLangMap[language] || "en-US";
+            setCommandStatus("Listening... speak an app or multiple apps (e.g. 'open chrome and excel').");
+            try {
+                recognitionRef.current.start();
+                setIsListening(true);
+            } catch (e) {
+                setIsListening(false);
+            }
         }
     };
 
-    // Voice to Text for Tasks
+    // Voice to Text for Tasks (live interim streaming + language sync)
     const [isTaskListening, setIsTaskListening] = useState(false);
     const taskRecognitionRef = useRef(null);
+    const taskBaseTextRef = useRef("");
+    const taskTextRef = useRef("");
+    taskTextRef.current = text;
 
     useEffect(() => {
         if (SpeechRecognition) {
-            taskRecognitionRef.current = new SpeechRecognition();
-            taskRecognitionRef.current.continuous = false;
-            taskRecognitionRef.current.interimResults = false;
+            const rec = new SpeechRecognition();
+            rec.continuous = false;
+            rec.interimResults = true;
+            rec.maxAlternatives = 3;
+            rec.lang = speechLangMap[language] || "en-US";
 
-            taskRecognitionRef.current.onresult = (event) => {
-                const transcript = event.results[0][0].transcript;
-                setText(transcript);
+            rec.onresult = (event) => {
+                let finalStr = "";
+                let interimStr = "";
+                for (let i = 0; i < event.results.length; i++) {
+                    const res = event.results[i];
+                    const txt = res[0]?.transcript || "";
+                    if (res.isFinal) finalStr += txt;
+                    else interimStr += txt;
+                }
+                const combined = (finalStr + interimStr).trim();
+                const prefix = taskBaseTextRef.current.trim();
+                setText(prefix ? `${prefix} ${combined}`.trim() : combined);
             };
 
-            taskRecognitionRef.current.onend = () => setIsTaskListening(false);
-            taskRecognitionRef.current.onerror = () => setIsTaskListening(false);
+            rec.onend = () => setIsTaskListening(false);
+            rec.onerror = () => setIsTaskListening(false);
+            taskRecognitionRef.current = rec;
         }
-    }, []);
+        return () => {
+            if (taskRecognitionRef.current) {
+                try { taskRecognitionRef.current.abort(); } catch (e) {}
+            }
+        };
+    }, [language]);
 
     const toggleTaskListen = () => {
         if (!taskRecognitionRef.current) return;
         if (isTaskListening) {
             taskRecognitionRef.current.stop();
+            setIsTaskListening(false);
         } else {
-            taskRecognitionRef.current.start();
-            setIsTaskListening(true);
+            taskBaseTextRef.current = taskTextRef.current;
+            taskRecognitionRef.current.lang = speechLangMap[language] || "en-US";
+            try {
+                taskRecognitionRef.current.start();
+                setIsTaskListening(true);
+            } catch (e) {
+                setIsTaskListening(false);
+            }
         }
     };
 
@@ -405,6 +515,52 @@ export default function Tasks({
                         {commandStatus}
                     </p>
                 )}
+
+                {/* Multi-App Quick Launch & Routines */}
+                <div className="multi-launch-panel">
+                    <div className="multi-launch-row">
+                        <span className="multi-launch-label">Routines:</span>
+                        {QUICK_ROUTINES.map((routine) => (
+                            <button
+                                key={routine.label}
+                                type="button"
+                                className="routine-chip-btn"
+                                disabled={isLaunching}
+                                onClick={() => executeCommand(routine.apps)}
+                                title={`Launch: ${routine.apps}`}
+                            >
+                                {routine.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="multi-launch-row">
+                        <span className="multi-launch-label">Multi-Select:</span>
+                        {QUICK_APPS.map((appName) => {
+                            const active = selectedApps.includes(appName);
+                            return (
+                                <button
+                                    key={appName}
+                                    type="button"
+                                    className={`app-select-chip ${active ? "selected" : ""}`}
+                                    onClick={() => toggleQuickApp(appName)}
+                                >
+                                    {active ? "✓ " : ""}{appName}
+                                </button>
+                            );
+                        })}
+                        {selectedApps.length > 0 && (
+                            <button
+                                type="button"
+                                className="btn-primary"
+                                disabled={isLaunching}
+                                onClick={launchSelectedApps}
+                                style={{ padding: "0.35rem 0.9rem", fontSize: "0.8rem" }}
+                            >
+                                Launch Selected ({selectedApps.length})
+                            </button>
+                        )}
+                    </div>
+                </div>
             </div>
 
             <div className="tasks-list">
